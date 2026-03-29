@@ -255,6 +255,9 @@ CREATE POLICY "Everyone views profile_chapters" ON public.profile_chapters FOR S
 DROP POLICY IF EXISTS "Everyone views profiles" ON public.profiles;
 CREATE POLICY "Everyone views profiles" ON public.profiles FOR SELECT TO authenticated USING (true);
 
+DROP POLICY IF EXISTS "Eligible users can create profiles" ON public.profiles;
+CREATE POLICY "Eligible users can create profiles" ON public.profiles FOR INSERT TO authenticated WITH CHECK (public.is_any_chapter_management());
+
 DROP POLICY IF EXISTS "Users edit own profile" ON public.profiles;
 CREATE POLICY "Users edit own profile" ON public.profiles
 FOR UPDATE TO authenticated
@@ -376,30 +379,41 @@ BEGIN
   VALUES (
     new.id,
     new.email,
-    new.raw_user_meta_data->>'full_name',
+    COALESCE(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
     new.raw_user_meta_data->>'role',
     new.raw_user_meta_data->>'avatar_initials',
     new.raw_user_meta_data->>'phone',
     new.raw_user_meta_data->>'matricula',
     CASE 
-      WHEN new.raw_user_meta_data->>'birth_date' = '' THEN NULL 
+      WHEN new.raw_user_meta_data->>'birth_date' IS NULL OR new.raw_user_meta_data->>'birth_date' = '' THEN NULL 
       ELSE (new.raw_user_meta_data->>'birth_date')::date 
     END,
     new.raw_user_meta_data->>'membership_number',
-    COALESCE(new.raw_user_meta_data->'social_links', '{}'::jsonb),
+    CASE 
+      WHEN jsonb_typeof(new.raw_user_meta_data->'social_links') = 'object' THEN new.raw_user_meta_data->'social_links'
+      ELSE '{}'::jsonb
+    END,
     new.raw_user_meta_data->>'course',
-    ARRAY(SELECT jsonb_array_elements_text(COALESCE(new.raw_user_meta_data->'skills', '[]'::jsonb))), 
+    CASE 
+      WHEN jsonb_typeof(new.raw_user_meta_data->'skills') = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(new.raw_user_meta_data->'skills'))
+      WHEN new.raw_user_meta_data->>'skills' IS NOT NULL AND new.raw_user_meta_data->>'skills' != '' THEN ARRAY[new.raw_user_meta_data->>'skills']
+      ELSE '{}'::text[]
+    END, 
     new.raw_user_meta_data->>'photo_url',
     new.raw_user_meta_data->>'ieee_membership_date',
     new.raw_user_meta_data->>'notes',
-    ARRAY(SELECT jsonb_array_elements_text(COALESCE(new.raw_user_meta_data->'cpf', '[]'::jsonb))),
+    CASE 
+      WHEN jsonb_typeof(new.raw_user_meta_data->'cpf') = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(new.raw_user_meta_data->'cpf'))
+      WHEN new.raw_user_meta_data->>'cpf' IS NOT NULL AND new.raw_user_meta_data->>'cpf' != '' THEN ARRAY[new.raw_user_meta_data->>'cpf']
+      ELSE '{}'::text[]
+    END,
     new.raw_user_meta_data->>'bio',
     new.raw_user_meta_data->>'cover_config'
   )
   RETURNING id INTO _profile_id;
 
   -- 2. Cria o Vínculo com os Capítulos
-  IF (new.raw_user_meta_data->'chapters') IS NOT NULL AND jsonb_array_length(new.raw_user_meta_data->'chapters') > 0 THEN
+  IF jsonb_typeof(new.raw_user_meta_data->'chapters') = 'array' AND jsonb_array_length(new.raw_user_meta_data->'chapters') > 0 THEN
     INSERT INTO public.profile_chapters (profile_id, chapter_id, role, permission_slug)
     SELECT 
       _profile_id,

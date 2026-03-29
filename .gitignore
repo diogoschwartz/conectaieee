@@ -34,3 +34,5 @@ dev-dist/
 
 # Environment
 .env
+.env.*
+!.env.example
