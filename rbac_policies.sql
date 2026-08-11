@@ -144,6 +144,74 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+-- Helper: Can user update task or parent task?
+CREATE OR REPLACE FUNCTION public.can_update_task_or_parent(_task_id bigint, _project_id bigint)
+RETURNS boolean AS $$
+DECLARE
+  _profile_id bigint;
+  _parent_task_id bigint;
+BEGIN
+  _profile_id := public.get_auth_profile_id();
+
+  IF public.can_manage_project(_project_id) THEN RETURN true; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.task_assignees
+    WHERE task_id = _task_id AND profile_id = _profile_id
+  ) THEN
+    RETURN true;
+  END IF;
+
+  SELECT parent_task_id
+  INTO _parent_task_id
+  FROM public.tasks
+  WHERE id = _task_id;
+
+  IF _parent_task_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.task_assignees
+    WHERE task_id = _parent_task_id AND profile_id = _profile_id
+  ) THEN
+    RETURN true;
+  END IF;
+
+  RETURN false;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Helper: Validate that subtasks stay in the same project as their parent task
+CREATE OR REPLACE FUNCTION public.validate_task_parent_project()
+RETURNS trigger AS $$
+DECLARE
+  _parent_project_id bigint;
+BEGIN
+  IF NEW.parent_task_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT project_id
+  INTO _parent_project_id
+  FROM public.tasks
+  WHERE id = NEW.parent_task_id;
+
+  IF _parent_project_id IS NULL THEN
+    RAISE EXCEPTION 'Tarefa-pai não encontrada.';
+  END IF;
+
+  IF _parent_project_id <> NEW.project_id THEN
+    RAISE EXCEPTION 'Subtarefa deve pertencer ao mesmo projeto da tarefa-pai.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_validate_task_parent_project ON public.tasks;
+CREATE TRIGGER trg_validate_task_parent_project
+BEFORE INSERT OR UPDATE OF parent_task_id, project_id
+ON public.tasks
+FOR EACH ROW
+EXECUTE FUNCTION public.validate_task_parent_project();
+
 
 -- ====================
 -- 1. CHAPTER GOALS
@@ -313,10 +381,19 @@ DROP POLICY IF EXISTS "Everyone can view tasks" ON public.tasks;
 CREATE POLICY "Everyone can view tasks" ON public.tasks FOR SELECT TO authenticated USING (true);
 
 DROP POLICY IF EXISTS "Project managers can create tasks" ON public.tasks;
-CREATE POLICY "Project managers can create tasks" ON public.tasks FOR INSERT TO authenticated WITH CHECK (public.can_manage_project(project_id));
+DROP POLICY IF EXISTS "Eligible users can create tasks or subtasks" ON public.tasks;
+CREATE POLICY "Eligible users can create tasks or subtasks" ON public.tasks
+FOR INSERT TO authenticated
+WITH CHECK (
+  public.can_manage_project(project_id)
+  OR (
+    parent_task_id IS NOT NULL
+    AND public.can_update_task_or_parent(parent_task_id, project_id)
+  )
+);
 
 DROP POLICY IF EXISTS "Eligible users can update tasks" ON public.tasks;
-CREATE POLICY "Eligible users can update tasks" ON public.tasks FOR UPDATE TO authenticated USING (public.can_update_task(id, project_id));
+CREATE POLICY "Eligible users can update tasks" ON public.tasks FOR UPDATE TO authenticated USING (public.can_update_task_or_parent(id, project_id));
 
 DROP POLICY IF EXISTS "Project managers can delete tasks" ON public.tasks;
 CREATE POLICY "Project managers can delete tasks" ON public.tasks FOR DELETE TO authenticated USING (public.can_manage_project(project_id));
@@ -326,7 +403,15 @@ DROP POLICY IF EXISTS "Everyone can view task assignees" ON public.task_assignee
 CREATE POLICY "Everyone can view task assignees" ON public.task_assignees FOR SELECT TO authenticated USING (true);
 
 DROP POLICY IF EXISTS "Project managers can manage assignees" ON public.task_assignees;
-CREATE POLICY "Project managers can manage assignees" ON public.task_assignees FOR ALL TO authenticated USING (public.can_manage_project((SELECT project_id FROM public.tasks WHERE id = task_id)));
+DROP POLICY IF EXISTS "Eligible users can manage task assignees" ON public.task_assignees;
+CREATE POLICY "Eligible users can manage task assignees" ON public.task_assignees
+FOR ALL TO authenticated
+USING (
+  public.can_update_task_or_parent(
+    task_id,
+    (SELECT project_id FROM public.tasks WHERE id = task_id)
+  )
+);
 
 -- ====================
 -- 10. FINANCES
