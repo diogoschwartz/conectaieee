@@ -36,3 +36,6 @@ dev-dist/
 .env
 .env.*
 !.env.example
+
+# Local agent/skill cache
+.agents/
