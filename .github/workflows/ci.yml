@@ -40,3 +40,10 @@ jobs:
 
       - name: Executar Build
         run: npm run build
+
+      - name: Salvar artefato de Build (para futuro CD)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-artifact
+          path: dist/
+          retention-days: 7
