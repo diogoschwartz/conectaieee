@@ -1,0 +1,37 @@
+name: ConectaIEEE - CI Pipeline
+
+on:
+  pull_request:
+    branches: [ "develop", "main" ]
+  push:
+    branches: [ "develop", "main" ]
+
+jobs:
+  ci-pipeline:
+    name: Build, Test & Security Checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Quality Check (Linter)
+        run: npm run lint
+
+      - name: Rodar Testes
+        run: npm test
+
+      - name: Security Check (Audit)
+        run: npm audit --audit-level=high
+
+      - name: Executar Build
+        run: npm run build
