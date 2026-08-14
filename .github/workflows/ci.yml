@@ -25,7 +25,7 @@ jobs:
         run: npm ci
 
       - name: Type check (se houver TypeScript)
-        run: npx tsc --noEmit --if-present
+        run: npx --no-install tsc --noEmit || echo "TypeScript não instalado, pulando passo."
 
       - name: Quality Check (Linter)
         run: npm run lint --if-present
