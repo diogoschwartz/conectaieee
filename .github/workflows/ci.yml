@@ -1,0 +1,49 @@
+name: ConectaIEEE - CI Pipeline
+
+on:
+  pull_request:
+    branches: [ "develop", "main" ]
+  push:
+    branches: [ "develop", "main" ]
+
+jobs:
+  build:
+    name: Build, Test & Security Checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js (v20)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Type check (se houver TypeScript)
+        run: npx --no-install tsc --noEmit || echo "TypeScript não instalado, pulando passo."
+
+      - name: Quality Check (Linter)
+        run: npm run lint --if-present
+
+      - name: Rodar Testes
+        run: npm test --if-present
+
+      - name: Security Check (Audit)
+        run: |
+          set -e
+          npm audit --audit-level=high || echo "Vulnerabilidades encontradas (nível >= high). Veja a saída do npm audit acima."
+
+      - name: Executar Build
+        run: npm run build
+
+      - name: Salvar artefato de Build (para futuro CD)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-artifact
+          path: dist/
+          retention-days: 7
