@@ -6,6 +6,10 @@
 
 Bem-vindo ao repositório do **Conecta IEEE**, a plataforma oficial de gestão integrada para o **Ramo Estudantil IEEE UnB**.
 
+## Como contribuir
+
+Qualquer pessoa pode contribuir com o Conecta IEEE. Consulte o [guia de contribuição em português](CONTRIBUTING.md) ou o [guia em inglês](CONTRIBUTING.en.md).
+
 ## 📖 História e Motivação
 
 Desenvolvido por [**Diogo Schwartz**](https://www.linkedin.com/in/diogo-godinho-schwartz/) após ser eleito presidente do Ramo IEEE UnB, o sistema nasceu ao observar a necessidade latente de **INTEGRAR os 15 capítulos existentes** na Universidade de Brasília. O ConectaIEEE, como o próprio nome diz, foi feito para possibilitar uma visão ampla para os gestores do Ramo e, assim, permitir e viabilizar parcerias internas de forma muito mais eficiente entre capítulos.
